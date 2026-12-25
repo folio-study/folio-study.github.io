@@ -525,7 +525,8 @@ function go(route,fromBrowser=false){
  const requested=location.pathname.replace(/\/+$/,'')||'/'
  const folder=new URLSearchParams(location.search).get('f')
  queue=queue.then(async()=>{
-  const nodes=(await storage('get','/library?c=root'))?.tree?.nodes||[]
+  const tree=(await storage('get','/library?c=root'))?.tree||{rev:0,nodes:[]}
+  const nodes=tree.nodes
   const paths=coursePaths(nodes)
   let missing=false
   if(fromBrowser){
@@ -534,6 +535,16 @@ function go(route,fromBrowser=false){
    route=found?'?c='+found[0]:'?f='+encodeURIComponent(folder||'')
   }
   const target=new URLSearchParams(route)
+  // Prepare the next view while the previous one remains painted.
+  const id=target.get('c')
+  const edits=id?(await storage('get','/cards?c='+encodeURIComponent(id))||{}):{}
+  const images=id?Object.values(edits).flatMap(c=>c.images||[]):nodes.map(n=>n.cover)
+  const ready=new Map()
+  for(const key of new Set(images.filter(Boolean).map(f=>f.id))){
+   const file=await storage('get','file:'+key)
+   if(file)ready.set(key,file)
+  }
+  if(locking)return
   const url=paths.get(target.get('c'))||folderPath(target.get('f'))
   if(!missing&&location.pathname+location.search+location.hash!==url){
    if(fromBrowser)history.replaceState(null,'',url)
@@ -550,7 +561,7 @@ function go(route,fromBrowser=false){
   const template=isCourse?templates.localdeck:templates.localhome
   document.body.replaceChildren(template.content.cloneNode(true))
   window.scrollTo(0,0)
-  await (isCourse?localdeck:localhome)(route,current.signal);lockButton()
+  await (isCourse?localdeck:localhome)(route,current.signal,tree,edits,ready);lockButton()
   if(missing){
    const message=document.createElement('p')
    message.textContent='This course is unavailable in this browser. It may have been renamed or saved in a different profile.'
@@ -571,7 +582,7 @@ document.addEventListener('click',e=>{
  go(link.dataset.route)
 },true)
 
-async function localhome(route,signal){
+function localhome(route,signal,tree,edits,ready){
 
 const el=id=>document.getElementById(id),uid=()=>crypto.randomUUID(),esc=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
 const courseId=new URLSearchParams(route).get('c')||'root'
@@ -597,12 +608,6 @@ async function fetch(path,opt={}){
  else if(key==='/progress')Object.assign(obj,parsed)
  else obj[parsed.id]=parsed.value
  await storage('put',obj,path)
- }else if(key==='/library'||key==='/cards'){
- const files=key==='/library'?obj.tree?.nodes.flatMap(n=>courseId==='root'?[n.cover]:n.id===courseId?n.files:[])||[]:Object.values(obj).flatMap(c=>c.images||[])
- for(const f of files.filter(Boolean)){
- const file=await storage('get','file:'+f.id)
- if(file)blobs.set(f.id,URL.createObjectURL(file))
- }
  }
  return Response.json(obj)
 }
@@ -635,7 +640,7 @@ if(courseId==='root'){
  }
 }
 
-const tree=(await api('library')).tree||{rev:0,nodes:[]}
+for(const [id,file] of ready)blobs.set(id,URL.createObjectURL(file))
 const findNode=id=>tree.nodes.find(n=>n.id===id),course=findNode(courseId)
 async function commit(nodes){
  await api('library',{rev:tree.rev+1,nodes});tree.nodes=nodes;tree.rev++
@@ -737,7 +742,7 @@ function show(){
 el('search').oninput=show;show()
 
 }
-async function localdeck(route,signal){
+function localdeck(route,signal,tree,edits,ready){
 
 const el=id=>document.getElementById(id),uid=()=>crypto.randomUUID(),esc=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
 const courseId=new URLSearchParams(route).get('c')||'root'
@@ -763,12 +768,6 @@ async function fetch(path,opt={}){
  else if(key==='/progress')Object.assign(obj,parsed)
  else obj[parsed.id]=parsed.value
  await storage('put',obj,path)
- }else if(key==='/library'||key==='/cards'){
- const files=key==='/library'?obj.tree?.nodes.flatMap(n=>courseId==='root'?[n.cover]:n.id===courseId?n.files:[])||[]:Object.values(obj).flatMap(c=>c.images||[])
- for(const f of files.filter(Boolean)){
- const file=await storage('get','file:'+f.id)
- if(file)blobs.set(f.id,URL.createObjectURL(file))
- }
  }
  return Response.json(obj)
 }
@@ -801,7 +800,7 @@ if(courseId==='root'){
  }
 }
 
-const tree=(await api('library')).tree||{rev:0,nodes:[]}
+for(const [id,file] of ready)blobs.set(id,URL.createObjectURL(file))
 const findNode=id=>tree.nodes.find(n=>n.id===id),course=findNode(courseId)
 async function commit(nodes){
  await api('library',{rev:tree.rev+1,nodes});tree.nodes=nodes;tree.rev++
@@ -842,7 +841,7 @@ async function upload(f){
 
 const proofs=[],facts=[],symbols=[],objects=[],drills=[],convs=[];
 if(!course||course.folder){return go('?home')}
-const original=false,names=course.names||deckNames,edits=await api('cards')
+const original=false,names=course.names||deckNames
 const groups=[proofs,facts,objects,drills,convs]
 if(!original)groups.forEach(g=>g.length=0)
 const tabIds=['proofTab','factTab','bankTab','drillTab','convTab']
@@ -1484,11 +1483,34 @@ function editCard(c){
 $('newCard').onclick=()=>editCard();$('editCard').onclick=()=>editCard(active);$('courseEdit').onclick=()=>settings(course)
 $('materials').onclick=()=>{
  const files=course.files||[]
- popup('Handouts',files.map((f,i)=>'<div class="file"><a download="'+esc(f.name)+'" href="'+esc(fileUrl(f))+'">'+esc(f.name)+'</a><label><input type="checkbox" name="rm'+i+'"> Remove</label></div>').join('')+'<label>Add files · up to 40 MB each<input type="file" name="files" multiple></label>',async(v,box)=>{
+ const dialog=popup('Handouts',files.map((f,i)=>'<div class="file"><a download="'+esc(f.name)+'" href="#">'+esc(f.name)+'</a><label><input type="checkbox" name="rm'+i+'"> Remove</label></div>').join('')+'<label>Add files · up to 40 MB each<input type="file" name="files" multiple></label>',async(v,box)=>{
  const next=files.filter((f,i)=>!v['rm'+i])
  for(const f of box.querySelector('[type=file]').files)next.push(await upload(f))
  await commit(tree.nodes.map(n=>n===course?{...course,files:next}:n));course.files=next;$('materials').textContent='Handouts ('+next.length+')'
  },'Save changes')
+ dialog.querySelectorAll('a[download]').forEach((link,i)=>{
+  const f=files[i]
+  link.onclick=async e=>{
+   e.preventDefault()
+   if(link.ariaBusy==='true')return
+   link.ariaBusy='true'
+   link.textContent='Opening…'
+   let url
+   try{
+    const file=await storage('get','file:'+f.id)
+    if(signal.aborted||!dialog.open)return
+    if(!file)throw Error()
+    url=URL.createObjectURL(file)
+    const download=document.createElement('a')
+    download.download=f.name;download.href=url
+    dialog.append(download);download.click();download.remove()
+   }catch{if(!signal.aborted)alert('Could not open this handout. Please try again.')}
+   finally{
+    if(url)setTimeout(()=>URL.revokeObjectURL(url),60000)
+    link.textContent=f.name;link.ariaBusy='false'
+   }
+  }
+ })
 }
 $('materials').textContent='Handouts ('+course.files.length+')'
 const params=new URLSearchParams(route),start=lookup.get(params.get('card'))
