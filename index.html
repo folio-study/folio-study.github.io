@@ -1,4 +1,4 @@
-<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Folio · My courses</title><body><!--The MIT License (MIT)
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Folio · My courses</title><body><!--The MIT License (MIT)
 
 Copyright (c) 2013-2020 Khan Academy and other contributors
 
@@ -34,7 +34,7 @@ SOFTWARE.
 .editor .close{border:none;font-size:24px;padding:2px 8px}.editor [role=alert],.editor .danger{color:#ab3d36;font-size:13px}
 button.primary{background:#006c63;color:white;border:1px solid #006c63;white-space:nowrap}button.primary:hover{background:#00564e;color:white}button:disabled{opacity:.5}
 </style>
-<header><div><a href="#" data-route="?home" class="brand"><svg width="36" height="37" viewBox="0 0 36 37" fill="#006c63"><path d="M1 4Q11 3 17 10V35Q10 29 1 29Z"/><path d="M20 10Q26 3 35 4V29Q26 29 20 35Z"/><path fill="#79b7a7" d="M18 8Q14 3 8 1Q20 -1 24 3Z"/></svg>Folio</a><label class="search"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="5.5"/><path d="m11 11 6 6"/></svg><input id="search" type="search" placeholder="Search courses and folders" aria-label="Search courses and folders"></label></div></header>
+<header><div><a href="/" data-route="?home" class="brand"><svg width="36" height="37" viewBox="0 0 36 37" fill="#006c63"><path d="M1 4Q11 3 17 10V35Q10 29 1 29Z"/><path d="M20 10Q26 3 35 4V29Q26 29 20 35Z"/><path fill="#79b7a7" d="M18 8Q14 3 8 1Q20 -1 24 3Z"/></svg>Folio</a><label class="search"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="5.5"/><path d="m11 11 6 6"/></svg><input id="search" type="search" placeholder="Search courses and folders" aria-label="Search courses and folders"></label></div></header>
 <main><nav></nav><div class="row"><h1>My courses</h1><div class="row"><button id="folder"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 17V3h6l2 3h8v11Z"/><path d="M7 11h6m-3-3v6"/></svg>New folder</button><button id="add" class="primary">＋ New course</button></div></div><div id="grid">Loading…</div></main>
 </template><template id="localdeck"><style>
 *{box-sizing:border-box}body{margin:0;background:#f4f4ef;color:#182d39;font:16px/1.45 system-ui,sans-serif}
@@ -296,7 +296,7 @@ header,header .flex{flex-wrap:wrap}header .flex{gap:6px}header button{font-size:
 .editor .close{border:none;font-size:24px;padding:2px 8px}.editor [role=alert],.editor .danger{color:#ab3d36;font-size:13px}
 button.primary{background:#006c63;color:white;border:1px solid #006c63;white-space:nowrap}button.primary:hover{background:#00564e;color:white}button:disabled{opacity:.5}
 </style>
-<main><noscript>Open this downloaded file in Chrome or Safari with JavaScript enabled to study the cards.</noscript><a id="back" href="#" data-route="?home">← My courses</a><header><div><b id="name"></b><span id="subtitle"></span></div><div class="flex"><button id="courseEdit">Edit course</button><button id="materials">Handouts</button><button class="primary" id="newCard">＋ New card</button><button id="prefs">Settings</button><button id="random">Shuffle</button></div></header><div id="storageWarning" hidden role="alert">This browser is blocking local saves. Export your progress in Settings before closing.</div>
+<main><noscript>Open this downloaded file in Chrome or Safari with JavaScript enabled to study the cards.</noscript><a id="back" href="/" data-route="?home">← My courses</a><header><div><b id="name"></b><span id="subtitle"></span></div><div class="flex"><button id="courseEdit">Edit course</button><button id="materials">Handouts</button><button class="primary" id="newCard">＋ New card</button><button id="prefs">Settings</button><button id="random">Shuffle</button></div></header><div id="storageWarning" hidden role="alert">This browser is blocking local saves. Export your progress in Settings before closing.</div>
 <div id="receipt" hidden role="status"><span id="notice"></span><button id="undo">Undo rating</button></div>
 <details id="outline" hidden><summary>Study guide</summary><div id="outlineText"></div></details><div class="examstrip"><div class="scopepick"><label for="exam">Study scope</label><select id="exam"><option value="final">Final · all 11 sections</option><option value="all">Full course</option><option value="fix">Annotated corrections</option><option value="58">§58 · Deformation retracts and homotopy type</option><option value="70">§70 · Seifert–van Kampen</option><option value="54">§54 · The circle and lifting</option><option value="26">§26 · Compact spaces</option><option value="53">§53 · Covering spaces</option><option value="72">§72 · Adjoining a two-cell</option><option value="71">§71 · Wedges of circles</option><option value="27">§27 · Compactness in ℝⁿ</option><option value="59">§59 · Simply connected unions and spheres</option><option value="52">§52 · The fundamental group</option><option value="51">§51 · Homotopy of paths</option></select></div><button id="jump58" title="Start with the deformation retraction template">§58 · Deformation retracts</button><button id="jumpfix">Corrections</button><button id="lectureJump" title="See the constructions from all 22 lectures">Lecture examples</button><span id="cloud" role="status">Loading progress…</span></div><details id="guide" hidden></details><div class="tabs" role="group" aria-label="Study deck">
 <button type="button" aria-pressed="true" id="proofTab">Proofs <span>173</span></button>
@@ -423,7 +423,7 @@ setInterval(expire,30000)
 async function unlock(key,until){
  for(const id of await meta('getAllKeys'))if(id.startsWith('cache:'))cache.set(id.slice(6),await unseal(key,id.slice(6),await meta('get',id)))
  secret=key;expiration=until
- go('?home')
+ restorePath()
 }
 async function startVault(){
  const saved=await meta('get','remember')
@@ -499,8 +499,47 @@ async function restoreRecords(data){
 
 const templates={localhome:document.getElementById('localhome'),localdeck:document.getElementById('localdeck')}
 let current,queue=Promise.resolve()
-function go(route){
+function coursePaths(nodes){
+ const used=new Set(['index','404','index_html','favicon_ico']),paths=new Map()
+ for(const n of nodes){
+  if(n.folder)continue
+  const base=n.name.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,'_').replace(/^_+|_+$/g,'').slice(0,90)||'course'
+  let slug=base,i=2
+  while(used.has(slug))slug=base+'_'+i++
+  used.add(slug);paths.set(n.id,'/'+encodeURIComponent(slug))
+ }
+ return paths
+}
+function folderPath(id){return id?'/?f='+encodeURIComponent(id):'/'}
+function restorePath(){
+ if(!secret)return
+ go(null,true)
+}
+if(/^#open=/.test(location.hash)&&location.pathname==='/'){
+ const slug=location.hash.slice(6)
+ if(/^(?:[a-zA-Z0-9_]|%[a-f0-9]{2})+$/i.test(slug))history.replaceState(null,'','/'+slug)
+}
+window.addEventListener('popstate',restorePath)
+
+function go(route,fromBrowser=false){
+ const requested=location.pathname.replace(/\/+$/,'')||'/'
+ const folder=new URLSearchParams(location.search).get('f')
  queue=queue.then(async()=>{
+  const nodes=(await storage('get','/library?c=root'))?.tree?.nodes||[]
+  const paths=coursePaths(nodes)
+  let missing=false
+  if(fromBrowser){
+   const found=[...paths].find(([,path])=>path===requested)
+   missing=!found&&requested!=='/'
+   route=found?'?c='+found[0]:'?f='+encodeURIComponent(folder||'')
+  }
+  const target=new URLSearchParams(route)
+  const url=paths.get(target.get('c'))||folderPath(target.get('f'))
+  if(!missing&&location.pathname+location.search+location.hash!==url){
+   if(fromBrowser)history.replaceState(null,'',url)
+   else history.pushState(null,'',url)
+  }
+
   current?.abort()
   current=new AbortController()
   document.onkeydown=null
@@ -512,6 +551,11 @@ function go(route){
   document.body.replaceChildren(template.content.cloneNode(true))
   window.scrollTo(0,0)
   await (isCourse?localdeck:localhome)(route,current.signal);lockButton()
+  if(missing){
+   const message=document.createElement('p')
+   message.textContent='This course is unavailable in this browser. It may have been renamed or saved in a different profile.'
+   document.querySelector('main').prepend(message)
+  }
  }).catch(err=>{
   console.error(err)
   const msg=document.createElement('p')
@@ -522,7 +566,7 @@ function go(route){
 }
 document.addEventListener('click',e=>{
  const link=e.target.closest('a[data-route]')
- if(!link)return
+ if(!link||e.button!==0||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
  e.preventDefault()
  go(link.dataset.route)
 },true)
@@ -632,7 +676,7 @@ async function upload(f){
 
 const parent=findNode(new URLSearchParams(route).get('f'))?.id||''
 const nav=document.querySelector('nav')
-for(let f=findNode(parent);f;f=findNode(f.parent))nav.insertAdjacentHTML('afterbegin','<a href="#" data-route="?f='+f.parent+'">'+esc(findNode(f.parent)?.name||'My courses')+'</a> / ')
+for(let f=findNode(parent);f;f=findNode(f.parent))nav.insertAdjacentHTML('afterbegin','<a href="'+folderPath(f.parent)+'" data-route="?f='+f.parent+'">'+esc(findNode(f.parent)?.name||'My courses')+'</a> / ')
 el('folder').onclick=()=>settings(null,parent,true);el('add').onclick=()=>settings(null,parent)
 function art(i){
  let paths=''
@@ -646,7 +690,29 @@ function art(i){
  }
  return '<svg viewBox="0 0 350 166" fill="none" stroke="currentColor" stroke-width=".85"><g transform="rotate(-13 175 83)">'+paths+'</g></svg>'
 }
-const torus=art()
+function probabilitySurface(background){
+ // Parallel projection of a bivariate Gaussian. Paint each strip back to front.
+ const point=(i,j)=>{
+  const x=i/6,y=j/6,h=Math.exp(-(x*x+y*y)/2)
+  return [(175+22*x-20*y).toFixed(2),(101+8*x+7*y-86*h).toFixed(2)].join(',')
+ }
+ let mesh=''
+ for(let i=-18;i<18;i++){
+  let row='M'+point(i,-18),grid=''
+  for(let j=-17;j<=18;j++)row+='L'+point(i,j)
+  for(let j=18;j>=-18;j--){
+   row+='L'+point(i+1,j)
+   grid+='M'+point(i,j)+'L'+point(i+1,j)
+  }
+  mesh+='<path d="'+row+'Z" fill="'+background+'"/><path d="'+grid+'"/>'
+ }
+ return '<svg viewBox="0 0 350 166" role="img" aria-label="Bivariate normal probability density" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width=".78">'+mesh+'</svg>'
+}
+function courseArt(n,bg){
+ return n.id==='stat210'||/\b(?:stat(?:s|istics)?[ _-]*\d*|probability|measure theory|stochastic)\b/i.test(n.name+' '+n.desc)?probabilitySurface(bg):torus
+}
+
+const torus=art(),urls=coursePaths(tree.nodes)
 function show(){
  const term=el('search').value.toLowerCase().trim(),nodes=tree.nodes.filter(n=>term?(n.name+' '+(n.desc||'')).toLowerCase().includes(term):n.parent===parent)
  document.querySelector('h1').textContent=term?'Search results':findNode(parent)?.name||'My courses'
@@ -659,7 +725,8 @@ function show(){
  for(const n of group){
  const tile=document.createElement('div');tile.className='tile'
  const [bg,fg]=[['#cfe8de','#16665c'],['#f7deca','#9a4e2d'],['#e3def6','#63578a'],['#d1e5f4','#345b87'],['#f1d6df','#984c6d']][n.color||0]
- tile.innerHTML=(folder?'<a class="folder" href="#" data-route="?f='+n.id+'"><svg width="26" height="22" fill="#82bbac"><path d="M0 2h10l3 3h13v16H0Z"/></svg>'+esc(n.name)+'</a>':'<a href="#" data-route="?c='+n.id+'"><div class="cover" style="color:'+fg+';background-color:'+bg+'">'+(n.cover?'':torus)+'</div><div class="info"><b>'+esc(n.name)+'</b><p>'+esc(n.desc)+'</p><div class="row">Open course <span>→</span></div></div></a>')+'<button class="more" aria-label="Edit or move '+esc(n.name)+'">···</button>'
+ tile.innerHTML=(folder?'<a class="folder" href="#" data-route="?f='+n.id+'"><svg width="26" height="22" fill="#82bbac"><path d="M0 2h10l3 3h13v16H0Z"/></svg>'+esc(n.name)+'</a>':'<a href="#" data-route="?c='+n.id+'"><div class="cover" style="color:'+fg+';background-color:'+bg+'">'+(n.cover?'':courseArt(n,bg))+'</div><div class="info"><b>'+esc(n.name)+'</b><p>'+esc(n.desc)+'</p><div class="row">Open course <span>→</span></div></div></a>')+'<button class="more" aria-label="Edit or move '+esc(n.name)+'">···</button>'
+ tile.firstElementChild.href=folder?folderPath(n.id):urls.get(n.id)
  if(n.cover)tile.querySelector('.cover').style.backgroundImage='url("'+fileUrl(n.cover)+'")'
  tile.lastChild.onclick=()=>settings(n,parent,folder);grid.append(tile)
  }
@@ -781,7 +848,7 @@ if(!original)groups.forEach(g=>g.length=0)
 const tabIds=['proofTab','factTab','bankTab','drillTab','convTab']
 tabIds.forEach((id,i)=>el(id).firstChild.nodeValue=names[i]+' ')
 for(const [i,k] of ['proofs','facts','2','3','4'].entries())el('pool').querySelector('[value="'+k+'"]').textContent=names[i]
-el('back').dataset.route='?f='+course.parent;el('name').textContent=course.name;el('subtitle').textContent=course.desc
+el('back').href=folderPath(course.parent);el('back').dataset.route='?f='+course.parent;el('name').textContent=course.name;el('subtitle').textContent=course.desc
 document.title=course.name+' · Folio';document.querySelector('.focusbar small').textContent=course.name+' · Focus'
 if(!original){
  for(let id of ['guide','jump58','jumpfix','lectureJump'])el(id).hidden=true
