@@ -336,7 +336,168 @@ button.primary{background:#006c63;color:white;border:1px solid #006c63;white-spa
 <h3>Examples and counterexamples</h3><p>Browse constructions by name in Example bank. Try the reverse direction in Give an example. Ratings for the two directions are independent. The contrast below a theorem tests a changed hypothesis, its converse or a stronger claim. In Converses, “sufficient” means one way to fix the claim. An exact criterion works in both directions.</p><h3>Final exam</h3><p>The final covers §§26–27, 51–54, 58–59 and 70–72. Section filters include supporting examples and applications. Full course restores every card. Corrections collects the cards revised from the 47 annotations. The small page references point to the annotated lecture PDF.</p><h3>Study priorities</h3><p>P1 covers the final-review problems, core definitions and the results used to solve them. P2 covers reusable techniques and related exercises. P3 covers narrower examples and extra practice.</p>
 <p>Ranks are study recommendations based on the course materials. They don’t predict which questions will appear.</p>
 <h3>Progress</h3><p id="saved"></p><p>Your stars, ratings and review dates sync to your private site. To move progress from a downloaded copy, export it there and import the JSON here. Existing cards outside the backup are kept.</p>
-<div class="flex"><button id="export">Export progress</button><button id="importBtn">Import progress</button></div><input hidden id="importFile" type="file" accept=".json,application/json"><p id="importMsg" role="status"></p></dialog><dialog id="zoom"><section><b id="zoomtitle"></b><button id="closezoom">Close</button></section><div id="zoomview"><img id="zoomimg" alt=""></div></dialog></template><script type="module">const templates={localhome:document.getElementById('localhome'),localdeck:document.getElementById('localdeck')}
+<div class="flex"><button id="export">Export progress</button><button id="importBtn">Import progress</button></div><input hidden id="importFile" type="file" accept=".json,application/json"><p id="importMsg" role="status"></p></dialog><dialog id="zoom"><section><b id="zoomtitle"></b><button id="closezoom">Close</button></section><div id="zoomview"><img id="zoomimg" alt=""></div></dialog></template><script type="module">const enc=new TextEncoder(),dec=new TextDecoder(),randomBytes=n=>crypto.getRandomValues(new Uint8Array(n))
+async function derive(password,salt){
+ const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey'])
+ return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+}
+async function seal(key,id,val){
+ const iv=randomBytes(12),blob=val instanceof Blob
+ const bytes=blob?await val.arrayBuffer():enc.encode(JSON.stringify(val))
+ const type=blob?'file:'+val.type:'json'
+ const body=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(JSON.stringify([id,type]))},key,bytes)
+ return {iv,type,body}
+}
+async function unseal(key,id,{iv,type,body}){
+ const data=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:enc.encode(JSON.stringify([id,type]))},key,body)
+ return type==='json'?JSON.parse(dec.decode(data)):new Blob([data],{type:type.slice(5)})
+}
+const remembered=r=>!!r&&r.expires>Date.now()&&r.key?.extractable===false
+const lifetime=30*86400000
+const vaultDb=await new Promise((ok,no)=>{
+ const q=indexedDB.open('Folio.Pages.v1',2)
+ q.onupgradeneeded=()=>{for(const n of ['library','vault'])if(!q.result.objectStoreNames.contains(n))q.result.createObjectStore(n)}
+ q.onsuccess=()=>ok(q.result)
+ q.onerror=()=>no(q.error)
+ q.onblocked=()=>document.body.append('Close other Folio tabs to finish updating this library.')
+}).catch(e=>{document.body.textContent='Allow browser storage to open Folio.';throw e})
+function transaction(stores,write,fn){
+ return new Promise((ok,no)=>{
+ const tx=vaultDb.transaction(stores,write?'readwrite':'readonly')
+ tx.onabort=()=>no(tx.error||Error('Storage changed. Reload Folio.'))
+ try{const result=fn(...stores.map(n=>tx.objectStore(n)));tx.oncomplete=()=>ok(result?.result)}
+ catch(e){tx.abort();no(e)}
+ })
+}
+const raw=(table,op,...args)=>transaction([table],!op.startsWith('get'),s=>s[op](...args))
+const meta=(op,...args)=>raw('vault',op,...args)
+let secret,profile=await meta('get','profile'),expiration=0
+const cache=new Map(),writes=new Set()
+function track(p){writes.add(p);p.then(()=>writes.delete(p),()=>writes.delete(p));return p}
+function storage(op,value,id){
+ if(op==='getAllKeys')return raw('library',op)
+ if(op==='get')return raw('library',op,value).then(v=>v===undefined?undefined:unseal(secret,value,v))
+ if(op==='put')return track(seal(secret,id,value).then(v=>raw('library','put',v,id)))
+ throw Error('Unsupported operation')
+}
+const privateCache={
+ getItem:k=>cache.get(k)??null,
+ setItem(k,v){
+  if(k.endsWith('.check')||cache.get(k)===v)return
+  cache.set(k,v)
+  const op=seal(secret,k,v).then(data=>{if(cache.get(k)===v)return meta('put',data,'cache:'+k)})
+  track(op).catch(()=>alert('Folio could not save changes. Back up your library.'))
+ },
+ removeItem:k=>cache.delete(k)
+}
+async function migrate(key,salt){
+ const check=await seal(key,'check','Folio')
+ const records=[],old=[]
+ for(const id of await raw('library','getAllKeys'))records.push([id,await seal(key,id,await raw('library','get',id))])
+ for(const id of Object.keys(localStorage).filter(k=>k.startsWith('folioLocal.')))old.push([id,await seal(key,id,localStorage.getItem(id))])
+ await transaction(['library','vault'],true,(lib,v)=>{
+ v.add({salt,check},'profile')
+ for(const [id,item] of records)lib.put(item,id)
+ for(const [id,item] of old)v.put(item,'cache:'+id)
+ })
+ profile={salt,check}
+ for(const [id] of old)localStorage.removeItem(id)
+}
+const channel=new BroadcastChannel('folio-lock-v1')
+let locking=false
+async function lock(broadcast=true){
+ if(locking)return
+ locking=true
+ document.body.hidden=true
+ current?.abort()
+ await Promise.allSettled([...writes])
+ await meta('delete','remember')
+ if(broadcast)channel.postMessage('lock')
+ location.reload()
+}
+channel.onmessage=()=>{if(secret)lock(false)}
+function expire(){if(expiration&&Date.now()>=expiration)lock()}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload();else expire()})
+document.addEventListener('visibilitychange',expire)
+setInterval(expire,30000)
+async function unlock(key,until){
+ for(const id of await meta('getAllKeys'))if(id.startsWith('cache:'))cache.set(id.slice(6),await unseal(key,id.slice(6),await meta('get',id)))
+ secret=key;expiration=until
+ go('?home')
+}
+async function startVault(){
+ const saved=await meta('get','remember')
+ if(profile&&remembered(saved)){
+ try{if(await unseal(saved.key,'check',profile.check)==='Folio')return await unlock(saved.key,saved.expires)}catch{}
+ }
+ if(saved)await meta('delete','remember')
+ const first=!profile
+ document.title='Folio · Private library'
+ document.body.innerHTML=`<style>*{box-sizing:border-box}body{margin:0;background:#f7f8f4;font:15px/1.5 system-ui;color:#192f36}main{min-height:100dvh;display:grid;place-items:center;padding:20px}form{width:min(100%,410px);background:white;border:1px solid #dae4de;border-radius:18px;padding:clamp(22px,5vw,36px);box-shadow:0 9px 36px #15352c08}h1{font:bold 35px Georgia;letter-spacing:-1px;color:#006c63;margin:0 0 22px}h2{font:26px Georgia;margin:0}p,small{color:#516662}input[type=password],button{width:100%;font:inherit;border-radius:8px;border:1px solid #bfcec9;padding:11px;margin:6px 0 16px}input{accent-color:#006c63}button{background:#006c63;color:white;font-weight:600;cursor:pointer;margin:16px 0 0}small{display:block;margin:4px 0 0 24px}[role=alert]{color:#a13631}</style>
+ <main><form><h1>Folio</h1><h2>${first?'Protect your library':'Welcome back'}</h2>
+ <p>${first?'Set a password for this browser. Existing Folio data here will be encrypted. Save the password somewhere safe. It cannot be reset.':'Enter your password to unlock this browser’s library.'}</p>
+ <label>Password<input required type="password" name="pw" autocomplete="${first?'new':'current'}-password" minlength="12" placeholder="At least 12 characters"></label>
+ ${first?'<label>Confirm password<input required type="password" name="again" autocomplete="new-password"></label>':''}
+ <label><input type="checkbox" name="remember"> Remember me for 30 days</label><small>Anyone using this browser profile can open your library while remembered.</small>
+ <div role="alert"></div><button>${first?'Create password':'Unlock library'}</button></form></main>`
+ const form=document.querySelector('form'),btn=form.querySelector('button'),msg=form.querySelector('[role=alert]')
+ form.onsubmit=async e=>{
+ e.preventDefault()
+ if(btn.disabled)return
+ const v=new FormData(form)
+ if(first&&v.get('pw')!==v.get('again')){msg.textContent='Passwords do not match.';return}
+ btn.disabled=true;msg.textContent='Opening library…'
+ try{
+ const salt=profile?.salt||randomBytes(16),key=await derive(v.get('pw'),salt)
+ if(!profile)await migrate(key,salt)
+ else if(await unseal(key,'check',profile.check).catch(()=>null)!=='Folio'){msg.textContent='Incorrect password.';return}
+ const until=v.has('remember')?Date.now()+lifetime:0
+ if(until)await meta('put',{key,expires:until},'remember')
+ else await meta('delete','remember')
+ form.reset();await unlock(key,until)
+ }catch(err){msg.textContent='Could not open storage. Check available space and reload.'}
+ finally{btn.disabled=false}
+ }
+}
+function lockButton(){
+ const b=document.createElement('button');b.type='button';b.textContent='Lock';b.title='Lock library and forget this browser'
+ b.onclick=()=>lock()
+ const row=document.querySelector('header .flex')||document.querySelector('header>div')
+ if(row)row.append(b)
+}
+async function backupText(data){
+ const secured=await seal(secret,'backup',data)
+ const base64=await new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(new Blob([secured.body]))})
+ return JSON.stringify({folio:2,salt:[...profile.salt],iv:[...secured.iv],body:base64})
+}
+async function readBackup(obj){
+ if(obj.folio===1)return obj
+ if(obj.folio!==2)throw Error()
+ const payload={iv:new Uint8Array(obj.iv),type:'json',body:Uint8Array.from(atob(obj.body),c=>c.charCodeAt(0))}
+ let data=await unseal(secret,'backup',payload).catch(()=>null)
+ if(!data){
+ const pass=await new Promise(resolve=>{
+ const d=document.createElement('dialog')
+ d.innerHTML='<form method="dialog"><label>Backup password <input required type="password" autocomplete="off"></label><button>Unlock backup</button></form>'
+ document.body.append(d);d.onkeydown=e=>e.stopPropagation();d.onclose=()=>{resolve(d.querySelector('input').value);d.remove()};d.showModal()
+ })
+ data=await unseal(await derive(pass,new Uint8Array(obj.salt)),'backup',payload)
+ }
+ return {folio:1,data}
+}
+async function restoreRecords(data){
+ const items=[]
+ for(const [id,val] of data)items.push([id,await seal(secret,id,val)])
+ const keys=await meta('getAllKeys')
+ await transaction(['library','vault'],true,(s,v)=>{
+ s.clear();for(const [id,val] of items)s.put(val,id)
+ for(const id of keys)if(id.startsWith('cache:'))v.delete(id)
+ })
+ cache.clear()
+ go('?home')
+}
+
+const templates={localhome:document.getElementById('localhome'),localdeck:document.getElementById('localdeck')}
 let current,queue=Promise.resolve()
 function go(route){
  queue=queue.then(async()=>{
@@ -350,7 +511,7 @@ function go(route){
   const template=isCourse?templates.localdeck:templates.localhome
   document.body.replaceChildren(template.content.cloneNode(true))
   window.scrollTo(0,0)
-  await (isCourse?localdeck:localhome)(route,current.signal)
+  await (isCourse?localdeck:localhome)(route,current.signal);lockButton()
  }).catch(err=>{
   console.error(err)
   const msg=document.createElement('p')
@@ -365,7 +526,6 @@ document.addEventListener('click',e=>{
  e.preventDefault()
  go(link.dataset.route)
 },true)
-go('?home')
 
 async function localhome(route,signal){
 
@@ -377,19 +537,7 @@ async function api(path,data){
  if(!res.ok)throw Error(res.status===409?'Library changed elsewhere. Refresh before editing.':'Could not save or load. Check your connection and try again.')
  return res.json()
 }
-const db=await new Promise((resolve,reject)=>{
- const open=indexedDB.open('Folio.Pages.v1',1)
- open.onupgradeneeded=()=>open.result.createObjectStore('library')
- open.onsuccess=()=>resolve(open.result)
- open.onerror=()=>reject(open.error)
-})
-function storage(op,...args){
- return new Promise((resolve,reject)=>{
- const tx=db.transaction('library',op==='put'?'readwrite':'readonly'),store=tx.objectStore('library'),r=store[op](...args)
- tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(tx.error)
- })
-}
-const blobs=new Map();signal.addEventListener('abort',()=>{for(const url of blobs.values())URL.revokeObjectURL(url);db.close()})
+const blobs=new Map();signal.addEventListener('abort',()=>{for(const url of blobs.values())URL.revokeObjectURL(url)})
 async function fetch(path,opt={}){
  const key=path.split('?')[0],data=opt.body
  if(key==='/file'){
@@ -428,19 +576,17 @@ if(courseId==='root'){
  if(key.startsWith('file:'))val=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(val)})
  data.push([key,val])
  }
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({folio:1,data})],{type:'application/json'}));a.download='Folio-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await backupText(data)],{type:'application/json'}));a.download='Folio-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
  }finally{backup.disabled=false}
  }
  restore.onclick=()=>picker.click()
  picker.onchange=async()=>{
  try{
- const {folio,data}=JSON.parse(await picker.files[0].text())
+ const {folio,data}=await readBackup(JSON.parse(await picker.files[0].text()))
  if(folio!==1||!Array.isArray(data))throw Error()
  if(!confirm('Restore this trusted Folio backup? This replaces the library in this browser.'))return
- for(const row of data)if(row[0].startsWith('file:'))row[1]=await (await window.fetch(row[1])).blob()
- const tx=db.transaction('library','readwrite'),store=tx.objectStore('library')
- store.clear();for(const [k,v] of data)store.put(v,k)
- tx.oncomplete=()=>go('?home');tx.onabort=()=>alert('Could not restore this backup.')
+ for(const row of data)if(row[0].startsWith('file:')){if(!row[1].startsWith('data:'))throw Error();row[1]=await (await window.fetch(row[1])).blob()}
+ await restoreRecords(data)
  }catch{alert('Choose a valid Folio backup.')}
  }
 }
@@ -534,19 +680,7 @@ async function api(path,data){
  if(!res.ok)throw Error(res.status===409?'Library changed elsewhere. Refresh before editing.':'Could not save or load. Check your connection and try again.')
  return res.json()
 }
-const db=await new Promise((resolve,reject)=>{
- const open=indexedDB.open('Folio.Pages.v1',1)
- open.onupgradeneeded=()=>open.result.createObjectStore('library')
- open.onsuccess=()=>resolve(open.result)
- open.onerror=()=>reject(open.error)
-})
-function storage(op,...args){
- return new Promise((resolve,reject)=>{
- const tx=db.transaction('library',op==='put'?'readwrite':'readonly'),store=tx.objectStore('library'),r=store[op](...args)
- tx.oncomplete=()=>resolve(r.result);tx.onabort=()=>reject(tx.error)
- })
-}
-const blobs=new Map();signal.addEventListener('abort',()=>{for(const url of blobs.values())URL.revokeObjectURL(url);db.close()})
+const blobs=new Map();signal.addEventListener('abort',()=>{for(const url of blobs.values())URL.revokeObjectURL(url)})
 async function fetch(path,opt={}){
  const key=path.split('?')[0],data=opt.body
  if(key==='/file'){
@@ -585,19 +719,17 @@ if(courseId==='root'){
  if(key.startsWith('file:'))val=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(val)})
  data.push([key,val])
  }
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({folio:1,data})],{type:'application/json'}));a.download='Folio-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([await backupText(data)],{type:'application/json'}));a.download='Folio-'+new Date().toISOString().slice(0,10)+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
  }finally{backup.disabled=false}
  }
  restore.onclick=()=>picker.click()
  picker.onchange=async()=>{
  try{
- const {folio,data}=JSON.parse(await picker.files[0].text())
+ const {folio,data}=await readBackup(JSON.parse(await picker.files[0].text()))
  if(folio!==1||!Array.isArray(data))throw Error()
  if(!confirm('Restore this trusted Folio backup? This replaces the library in this browser.'))return
- for(const row of data)if(row[0].startsWith('file:'))row[1]=await (await window.fetch(row[1])).blob()
- const tx=db.transaction('library','readwrite'),store=tx.objectStore('library')
- store.clear();for(const [k,v] of data)store.put(v,k)
- tx.oncomplete=()=>go('?home');tx.onabort=()=>alert('Could not restore this backup.')
+ for(const row of data)if(row[0].startsWith('file:')){if(!row[1].startsWith('data:'))throw Error();row[1]=await (await window.fetch(row[1])).blob()}
+ await restoreRecords(data)
  }catch{alert('Choose a valid Folio backup.')}
  }
 }
@@ -884,13 +1016,13 @@ function clean(x){
  return next
 }
 try{
- const saved=localStorage.getItem('folioLocal.'+KEY+'.examples');
+ const saved=privateCache.getItem('folioLocal.'+KEY+'.examples');
  if(saved){const obj=JSON.parse(saved);records=clean(obj);math=obj.math==='text'?'text':'typeset'}
- localStorage.setItem(KEY+'.check','1');localStorage.removeItem(KEY+'.check');
+ privateCache.setItem(KEY+'.check','1');privateCache.removeItem(KEY+'.check');
 }catch(e){cacheOK=false;$('storageWarning').hidden=false}
 function serialize(){return JSON.stringify({format:KEY,cards:records,math})}
 function persist(){queueSave();
- try{localStorage.setItem('folioLocal.'+KEY+'.examples',serialize());cacheOK=true}
+ try{privateCache.setItem('folioLocal.'+KEY+'.examples',serialize());cacheOK=true}
  catch(e){cacheOK=false}
  $('storageWarning').hidden=cacheOK;
 }
@@ -1048,7 +1180,7 @@ $('prefs').onclick=()=>{
 };
 $('closePrefs').onclick=()=>$('settings').close();
 $('mathMode').onchange=()=>{math=$('mathMode').value;persist();if(active&&!$('card').hidden)select(active,false)};
-$('export').onclick=()=>{
+$('export').onclick=()=>{if(!confirm('Export unencrypted progress and notes? For an encrypted backup use Back up library on the homepage.'))return;
  const a=document.createElement('a');a.download=course.name+'-progress-'+new Date().toISOString().slice(0,10)+'.json';
  const url=URL.createObjectURL(new Blob([JSON.stringify({...JSON.parse(serialize()),notes:memos})],{type:'application/json'}));
  a.href=url;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
@@ -1129,9 +1261,9 @@ $('lectureJump').onclick=()=>{
 const memoBtn=$('memoBtn'),memoBox=$('memoBox'),memoInput=$('memoInput'),memoView=$('memoView'),memoState=$('memoState');
 const memoHost=true,memoKey='folioLocal.'+KEY+'.memos.'+(memoHost?'cloud':'local');
 let memos={},dirty={},editing='',memoTimer,writing=false,memoReady=!memoHost,localOK=true;
-try{const saved=JSON.parse(localStorage.getItem(memoKey)||'{}');memos=saved.memos||{};dirty=saved.dirty||{}}catch{}
+try{const saved=JSON.parse(privateCache.getItem(memoKey)||'{}');memos=saved.memos||{};dirty=saved.dirty||{}}catch{}
 function memoStore(){
- try{localStorage.setItem(memoKey,JSON.stringify({memos,dirty}));localOK=true}catch{localOK=false}
+ try{privateCache.setItem(memoKey,JSON.stringify({memos,dirty}));localOK=true}catch{localOK=false}
 }
 function memoMark(){
  const has=!!memos[active?.id]?.trim();
@@ -1299,8 +1431,8 @@ if(start){select(start);d.hide=false;toggle()}
 
 const cloud=$('cloud'),outbox='folioLocal.'+KEY+'.math131.outbox';
 let previous=JSON.parse(JSON.stringify(records)),pending={},saving=false;
-try{pending=clean({format:KEY,cards:JSON.parse(localStorage.getItem(outbox)||'{}')})}catch{}
-function storePatch(){try{localStorage.setItem(outbox,JSON.stringify(pending))}catch{}}
+try{pending=clean({format:KEY,cards:JSON.parse(privateCache.getItem(outbox)||'{}')})}catch{}
+function storePatch(){try{privateCache.setItem(outbox,JSON.stringify(pending))}catch{}}
 function queueSave(){
  for(const [k,r] of Object.entries(records))if(JSON.stringify(r)!==JSON.stringify(previous[k]))pending[k]={...r};
  previous=JSON.parse(JSON.stringify(records));storePatch();sync();
@@ -1319,7 +1451,7 @@ async function sync(){
   Object.assign(fresh,pending);
   const changed=JSON.stringify(fresh)!==JSON.stringify(records);
   records=fresh;previous=JSON.parse(JSON.stringify(records));
-  try{localStorage.setItem('folioLocal.'+KEY+'.examples',serialize())}catch{}
+  try{privateCache.setItem('folioLocal.'+KEY+'.examples',serialize())}catch{}
   cloud.textContent='✓ Saved in this browser';
   if(changed){if(inReview){if(!active||!entry(active).state||isDue(entry(active)))reviewStats();else queueNext()}else filter()}
   saving=false;if(Object.keys(pending).length)sync();
@@ -1339,4 +1471,6 @@ const ticker=setInterval(()=>{
 
 signal.addEventListener('abort',()=>{clearInterval(ticker);clearTimeout(memoTimer)})
 }
+
+await startVault()
 </script></body></html>
